@@ -1,6 +1,8 @@
 python openx_rlds.py \
-    --raw-dir /path/to/droid/1.0.0 \
-    --local-dir /path/to/LEROBOT_DATASET \
+    --raw-dir ~/tensorflow_datasets/mikasa_robo_tfds_all/1.0.0/ \
+    --local-dir data \
     --repo-id your_hf_id \
-    --use-videos \
-    --push-to-hub
+    --image-writer-process 0 \
+    --image-writer-threads 4 \
+    # --use-videos \
+    # --push-to-hub

@@ -33,12 +33,14 @@ import re
 import shutil
 from functools import partial
 from pathlib import Path
+import time
 
 import numpy as np
+from tqdm import tqdm
 import tensorflow as tf
 import tensorflow_datasets as tfds
-from lerobot.common.constants import HF_LEROBOT_HOME
-from lerobot.common.datasets.lerobot_dataset import LeRobotDataset
+from lerobot.constants import HF_LEROBOT_HOME
+from lerobot.datasets.lerobot_dataset import LeRobotDataset
 from oxe_utils.configs import OXE_DATASET_CONFIGS, ActionEncoding, StateEncoding
 from oxe_utils.transforms import OXE_STANDARDIZATION_TRANSFORMS
 
@@ -118,6 +120,10 @@ def generate_features_from_raw(builder: tfds.core.DatasetBuilder, use_videos: bo
             "shape": (len(action_names),),
             "names": {"motors": action_names},
         },
+        "task_name": {
+            "dtype": "string",
+            "shape": (1,),
+        },
     }
 
     obs = builder.info.features["steps"]["observation"]
@@ -134,7 +140,13 @@ def generate_features_from_raw(builder: tfds.core.DatasetBuilder, use_videos: bo
 
 
 def save_as_lerobot_dataset(lerobot_dataset: LeRobotDataset, raw_dataset: tf.data.Dataset, **kwargs):
-    for episode in raw_dataset.as_numpy_iterator():
+    idx = 0
+    time_start = time.time()
+    for episode in tqdm(raw_dataset.as_numpy_iterator()):
+
+        print(f"Processing episode: {idx}, elapsed time: {time.time() - time_start:.2f} seconds, per episode: {(time.time() - time_start) / (idx + 1):.2f} seconds")
+        idx += 1
+        task_name = episode["episode_metadata"]["task_name"]
         traj = episode["steps"]
         for i in range(traj["action"].shape[0]):
             image_dict = {
@@ -145,8 +157,9 @@ def save_as_lerobot_dataset(lerobot_dataset: LeRobotDataset, raw_dataset: tf.dat
             lerobot_dataset.add_frame(
                 {
                     **image_dict,
-                    "observation.state": traj["proprio"][i],
+                    "observation.state": np.concatenate([traj["proprio"][i][:6], [0, traj["proprio"][i][6]]]).astype(np.float32),
                     "action": traj["action"][i],
+                    "task_name": task_name.decode(),
                 },
                 task=traj["task"][0].decode(),
             )
@@ -185,7 +198,7 @@ def create_lerobot_dataset(
     features = generate_features_from_raw(builder, use_videos)
     filter_fn = lambda e: e["success"] if dataset_name == "kuka" else True
     raw_dataset = (
-        builder.as_dataset(split="train")
+        builder.as_dataset(split="all")
         .filter(filter_fn)
         .map(partial(transform_raw_dataset, dataset_name=dataset_name))
     )
