@@ -198,7 +198,7 @@ def create_lerobot_dataset(
     features = generate_features_from_raw(builder, use_videos)
     filter_fn = lambda e: e["success"] if dataset_name == "kuka" else True
     raw_dataset = (
-        builder.as_dataset(split="all")
+        builder.as_dataset(split="train")
         .filter(filter_fn)
         .map(partial(transform_raw_dataset, dataset_name=dataset_name))
     )
